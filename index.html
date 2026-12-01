@@ -515,16 +515,22 @@
       try {
         const savedUrl = localStorage.getItem('spmb_apps_script_url');
         if (savedUrl !== null) state.apiUrl = savedUrl;
-        const savedApps = localStorage.getItem('spmb_applicants');
-        state.applicants = savedApps ? JSON.parse(savedApps) : JSON.parse(JSON.stringify(SEED_APPLICANTS));
-        const savedAudit = localStorage.getItem('spmb_audit');
-        state.auditLogs = savedAudit ? JSON.parse(savedAudit) : JSON.parse(JSON.stringify(SEED_AUDIT));
-        const savedExports = localStorage.getItem('spmb_exports');
-        state.exportLogs = savedExports ? JSON.parse(savedExports) : JSON.parse(JSON.stringify(SEED_EXPORTS));
+        if (state.apiUrl) {
+          state.applicants = [];
+          state.auditLogs = [];
+          state.exportLogs = [];
+        } else {
+          const savedApps = localStorage.getItem('spmb_applicants');
+          state.applicants = savedApps ? JSON.parse(savedApps) : JSON.parse(JSON.stringify(SEED_APPLICANTS));
+          const savedAudit = localStorage.getItem('spmb_audit');
+          state.auditLogs = savedAudit ? JSON.parse(savedAudit) : JSON.parse(JSON.stringify(SEED_AUDIT));
+          const savedExports = localStorage.getItem('spmb_exports');
+          state.exportLogs = savedExports ? JSON.parse(savedExports) : JSON.parse(JSON.stringify(SEED_EXPORTS));
+        }
       } catch (e) {
-        state.applicants = JSON.parse(JSON.stringify(SEED_APPLICANTS));
-        state.auditLogs = JSON.parse(JSON.stringify(SEED_AUDIT));
-        state.exportLogs = JSON.parse(JSON.stringify(SEED_EXPORTS));
+        state.applicants = state.apiUrl ? [] : JSON.parse(JSON.stringify(SEED_APPLICANTS));
+        state.auditLogs = state.apiUrl ? [] : JSON.parse(JSON.stringify(SEED_AUDIT));
+        state.exportLogs = state.apiUrl ? [] : JSON.parse(JSON.stringify(SEED_EXPORTS));
       }
       updateDbBadge();
     }
@@ -592,22 +598,16 @@
         const res = await fetch(state.apiUrl + '?action=list');
         const json = await res.json();
         if (json && json.ok && Array.isArray(json.applicants)) {
-          if (json.applicants.length > 0) {
-            state.applicants = json.applicants.map(a => ({
-              ...a,
-              docs: a.status_dokumen_json ? safeJson(a.status_dokumen_json, { kk: true, ktp: true, rapor: true, foto: true, medis: true }) : { kk: true, ktp: true, rapor: true, foto: true, medis: true }
-            }));
-            state.selectedAdminReg = state.applicants[0].no_registrasi;
-            state.activeReceiptReg = state.applicants[0].no_registrasi;
-          }
-          if (Array.isArray(json.auditLogs) && json.auditLogs.length > 0) {
-            state.auditLogs = json.auditLogs;
-          }
-          if (Array.isArray(json.exportLogs) && json.exportLogs.length > 0) {
-            state.exportLogs = json.exportLogs;
-          }
+          state.applicants = json.applicants.map(a => ({
+            ...a,
+            docs: a.status_dokumen_json ? safeJson(a.status_dokumen_json, { kk: true, ktp: true, rapor: true, foto: true, medis: true }) : { kk: true, ktp: true, rapor: true, foto: true, medis: true }
+          }));
+          state.selectedAdminReg = state.applicants.length > 0 ? state.applicants[0].no_registrasi : '';
+          state.activeReceiptReg = state.applicants.length > 0 ? state.applicants[0].no_registrasi : '';
+          state.auditLogs = Array.isArray(json.auditLogs) ? json.auditLogs : [];
+          state.exportLogs = Array.isArray(json.exportLogs) ? json.exportLogs : [];
           saveLocalState();
-          showToast('Sinkronisasi Google Sheets berhasil!', 'success');
+          showToast(`Sinkronisasi Google Sheets berhasil (${state.applicants.length} data)!`, 'success');
         }
       } catch (err) {
         showToast('Gagal terhubung ke Apps Script. Menggunakan data lokal.', 'warning');
@@ -1327,6 +1327,19 @@
     // =========================================================================
     function renderReceiptView() {
       const app = state.applicants.find(a => a.no_registrasi === state.activeReceiptReg) || state.applicants[0];
+      if (!app) {
+        return `
+        <div class="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
+          <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
+            <i data-lucide="inbox" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-lg font-extrabold text-slate-900">Belum Ada Data Pendaftar di Google Sheets</h2>
+          <p class="text-xs text-slate-500 max-w-md mx-auto">Database Google Sheets Anda sudah terhubung namun masih kosong. Silakan isi Formulir Pendaftaran terlebih dahulu atau cari No. Registrasi Anda.</p>
+          <button type="button" onclick="navigateTo('form')" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold">
+            Buka Formulir Pendaftaran
+          </button>
+        </div>`;
+      }
       const fotoSrc = app.pas_foto_data || IMG_FOTO;
 
       return `
